@@ -1,6 +1,19 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+<script>
+  window.OneSignalDeferred = window.OneSignalDeferred || [];
+  OneSignalDeferred.push(async function(OneSignal) {
+    await OneSignal.init({
+      appId: "3f725491-8390-420d-9dcf-98232fcddd5c",
+      serviceWorkerPath: "/tradepilot-ai/OneSignalSDKWorker.js",
+      serviceWorkerParam: {
+        scope: "/tradepilot-ai/"
+      }
+    });
+  });
+</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TradePilot AI — Futures Signals</title>
