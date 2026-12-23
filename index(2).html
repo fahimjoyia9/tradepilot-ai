@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TradePilot AI — Futures Signals</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#131b2e;--line:#26334d;--muted:#9aa9c2;--text:#edf3ff;--green:#20c997;--red:#ff657a;--yellow:#f5c451;--blue:#75a7ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,-apple-system,Segoe UI,sans-serif}
+header{padding:22px 16px 14px;max-width:1100px;margin:auto}h1{margin:0;font-size:24px}header p{margin:6px 0 0;color:var(--muted);font-size:13px}
+main{max-width:1100px;margin:auto;padding:0 16px 28px}
+.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0 16px}
+button{background:#24416f;color:white;border:0;border-radius:9px;padding:10px 14px;font-weight:650}
+#status{color:var(--muted);font-size:12px}
+.note{border:1px solid var(--line);background:#10192b;padding:12px;border-radius:10px;color:var(--muted);font-size:12px;line-height:1.5;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:14px;min-width:0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.symbol{font-weight:750;font-size:17px}.price{font-variant-numeric:tabular-nums;font-weight:650}
+.change{font-size:12px;color:var(--muted);margin-top:3px}
+.signal{font-weight:800;letter-spacing:.5px;padding:6px 9px;border-radius:7px;font-size:12px}
+.long{background:#123d35;color:#5ee4b8}.short{background:#48212d;color:#ff8fa0}.none{background:#3d3420;color:#f7d47a}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:13px}
+.metric{background:#0d1526;border-radius:8px;padding:8px}.metric small{display:block;color:var(--muted);font-size:10px}.metric b{font-size:13px}
+.reason{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.45}
+footer{color:var(--muted);font-size:11px;text-align:center;padding:20px}
+a{color:var(--blue)}
+.settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:0 0 14px}
+.setting{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px}
+.setting label{display:block;color:var(--muted);font-size:11px;margin-bottom:5px}
+.setting input{width:100%;background:#0d1526;color:var(--text);border:1px solid var(--line);border-radius:7px;padding:8px}
+.plan{margin-top:12px;padding:10px;border-radius:9px;background:#0d1526;border:1px solid var(--line);font-size:12px;line-height:1.6}
+.plan strong{color:var(--text)}.plan .risk{color:var(--yellow)}
+.signalbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+button.secondary{background:#35445f}
+
+</style>
+</head>
+<body>
+<header>
+  <h1>TradePilot AI</h1>
+  <p>Binance USDⓈ-M Futures · Top 10 USDT perpetuals · Signal-only dashboard</p>
+</header>
+<main>
+  <div class="toolbar">
+    <button id="refresh">Refresh now</button>
+    <button id="notify" class="secondary">Enable alerts</button>
+    <span id="status">Connecting to Binance public market data…</span>
+  </div>
+  <div class="note">
+    Educational signal scanner only — it does not place orders. Alerts work only while this page is open. Signals use closed candles:
+    Multi-indicator strategy: 4H/1H trend filter plus 15M EMA, RSI, MACD, ADX, VWAP, Bollinger Bands,
+    volume and ATR. Signals require confluence; otherwise the system says NO TRADE.
+    No signal or daily profit is guaranteed.
+  </div>
+  <section class="settings" aria-label="Risk settings">
+    <div class="setting"><label for="capital">Capital (USDT)</label><input id="capital" type="number" min="10" max="100000" step="10" value="100"></div>
+    <div class="setting"><label for="risk">Risk per trade (%)</label><input id="risk" type="number" min="0.25" max="2" step="0.25" value="1"></div>
+    <div class="setting"><label for="leverage">Max leverage (x)</label><input id="leverage" type="number" min="1" max="5" step="1" value="5"></div>
+  </section>
+  <div class="note">Trade plan is an estimate, not an order. Entry uses the last closed 15M candle; stop-loss considers ATR and recent swing structure. TP1/TP2/TP3 are set at 1R/2R/3R. Position size is capped by risk and selected leverage. Exit early if the 15M trend and momentum turn against the position. Fees, funding, slippage and exchange quantity rules are not yet included. No orders are placed.</div>
+  <section id="cards" class="grid"></section>
+</main>
+<footer>Public market data only. No API key, password, or trading permission is used.</footer>
+<script>
+const API='https://fapi.binance.com';
+const $=s=>document.querySelector(s);
+const fmt=n=>Number(n).toLocaleString(undefined,{maximumFractionDigits: n<1?6:2});
+const lastAlert={};
+let alertsEnabled=false;
+function settings(){
+  const capital=Math.max(10,Math.min(100000,Number($('#capital').value)||100));
+  const riskPct=Math.max(.25,Math.min(2,Number($('#risk').value)||1));
+  const leverage=Math.max(1,Math.min(5,Number($('#leverage').value)||5));
+  return {capital,riskPct,leverage};
+}
+function tradePlan(signal,entry,atrValue,swingLow,swingHigh){
+  if(!['LONG','SHORT'].includes(signal)||!Number.isFinite(atrValue)||atrValue<=0) return null;
+  const {capital,riskPct,leverage}=settings();
+  const buffer=atrValue*.15;
+  let stop;
+  if(signal==='LONG'){
+    const atrStop=entry-1.5*atrValue;
+    const structureStop=Number.isFinite(swingLow)?swingLow-buffer:atrStop;
+    stop=Math.min(atrStop,structureStop);
+  } else {
+    const atrStop=entry+1.5*atrValue;
+    const structureStop=Number.isFinite(swingHigh)?swingHigh+buffer:atrStop;
+    stop=Math.max(atrStop,structureStop);
+  }
+  const riskDistance=Math.abs(entry-stop);
+  if(!Number.isFinite(riskDistance)||riskDistance<=0) return null;
+  const riskUsd=capital*riskPct/100;
+  const qtyByRisk=riskUsd/riskDistance;
+  const qtyByLeverage=(capital*leverage)/entry;
+  const qty=Math.min(qtyByRisk,qtyByLeverage);
+  const notional=qty*entry, margin=notional/leverage;
+  const sign=signal==='LONG'?1:-1;
+  const tp1=entry+sign*riskDistance;
+  const tp2=entry+sign*riskDistance*2;
+  const tp3=entry+sign*riskDistance*3;
+  return {entry,stop,tp1,tp2,tp3,qty,notional,margin,riskUsd,leverage,
+    riskDistance,capped:qtyByLeverage<qtyByRisk};
+}
+function maybeNotify(symbol,signal){
+  if(!alertsEnabled||!('Notification' in window)||Notification.permission!=='granted') return;
+  const key=symbol+':'+signal;
+  if(signal==='NO TRADE'||lastAlert[symbol]===signal) return;
+  lastAlert[symbol]=signal;
+  new Notification('TradePilot AI — '+signal,{body:symbol+' پر نیا سگنل بنا ہے۔ ڈیش بورڈ کھول کر Entry/SL/TP دیکھیں۔'});
+}
+async function get(path){
+  const r=await fetch(API+path,{cache:'no-store'});
+  if(!r.ok) throw new Error(`Binance HTTP ${r.status}`);
+  return r.json();
+}
+function ema(values,period){
+  const k=2/(period+1); let v=values[0]; const out=[v];
+  for(let i=1;i<values.length;i++){v=values[i]*k+v*(1-k);out.push(v)}
+  return out;
+}
+function rsi(values,p=14){
+  let gain=0,loss=0;
+  for(let i=1;i<=p;i++){let d=values[i]-values[i-1];gain+=Math.max(d,0);loss+=Math.max(-d,0)}
+  let ag=gain/p,al=loss/p;
+  for(let i=p+1;i<values.length;i++){let d=values[i]-values[i-1];ag=(ag*(p-1)+Math.max(d,0))/p;al=(al*(p-1)+Math.max(-d,0))/p}
+  return al===0?100:100-100/(1+ag/al);
+}
+function macd(values){
+  const a=ema(values,12),b=ema(values,26),line=values.map((_,i)=>a[i]-b[i]),sig=ema(line,9);
+  return {line:line.at(-1),signal:sig.at(-1),hist:line.at(-1)-sig.at(-1)};
+}
+function atr(candles,p=14){
+  const tr=[];
+  for(let i=1;i<candles.length;i++){
+    const c=candles[i],prev=candles[i-1];
+    tr.push(Math.max(c.h-c.l,Math.abs(c.h-prev.c),Math.abs(c.l-prev.c)));
+  }
+  return tr.slice(-p).reduce((a,b)=>a+b,0)/p;
+}
+function adx(candles,p=14){
+  const plus=[],minus=[],trs=[];
+  for(let i=1;i<candles.length;i++){
+    const c=candles[i],prev=candles[i-1];
+    const up=c.h-prev.h,down=prev.l-c.l;
+    plus.push(up>down&&up>0?up:0);
+    minus.push(down>up&&down>0?down:0);
+    trs.push(Math.max(c.h-c.l,Math.abs(c.h-prev.c),Math.abs(c.l-prev.c)));
+  }
+  const tr=trs.slice(-p).reduce((a,b)=>a+b,0);
+  if(!tr) return 0;
+  const pdi=100*plus.slice(-p).reduce((a,b)=>a+b,0)/tr;
+  const mdi=100*minus.slice(-p).reduce((a,b)=>a+b,0)/tr;
+  return pdi+mdi===0?0:100*Math.abs(pdi-mdi)/(pdi+mdi);
+}
+function bollinger(values,p=20){
+  const a=values.slice(-p),mean=a.reduce((x,y)=>x+y,0)/p;
+  const variance=a.reduce((x,y)=>x+(y-mean)**2,0)/p;
+  const sd=Math.sqrt(variance);
+  return {mid:mean,upper:mean+2*sd,lower:mean-2*sd};
+}
+function vwap(candles,p=96){
+  const a=candles.slice(-p);
+  const total=a.reduce((s,c)=>s+((c.h+c.l+c.c)/3)*c.v,0);
+  const volume=a.reduce((s,c)=>s+c.v,0);
+  return volume?total/volume: a.at(-1).c;
+}
+function analyze(candles){
+  const c=candles.slice(0,-1); // ignore currently forming candle
+  const close=c.map(x=>x.c),vol=c.map(x=>x.v);
+  if(close.length<205) throw new Error('Not enough candle history');
+  const e20=ema(close,20).at(-1),e50=ema(close,50).at(-1),e200=ema(close,200).at(-1);
+  const recent=c.slice(-12);
+  return {candles:c,close:close.at(-1),e20,e50,e200,rsi:rsi(close),macd:macd(close),
+    atr:atr(c),adx:adx(c),bb:bollinger(close),vwap:vwap(c),
+    swingLow:Math.min(...recent.map(x=>x.l)),swingHigh:Math.max(...recent.map(x=>x.h)),
+    vol:vol.at(-1),volAvg:vol.slice(-21,-1).reduce((a,b)=>a+b,0)/20};
+}
+function trend(a){return a.close>a.e200&&a.e20>a.e50?'up':a.close<a.e200&&a.e20<a.e50?'down':'flat'}
+async function klines(symbol,interval){
+  const raw=await get(`/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=230`);
+  return raw.map(x=>({t:x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[5]}));
+}
+function cardHTML(x){
+ const s=x.signal==='LONG'?'long':x.signal==='SHORT'?'short':'none';
+ const p=x.plan;
+ const plan=p?`<div class="plan"><strong>Trade plan · estimated levels</strong><br>
+ Entry: ${fmt(p.entry)}<br>Stop-loss: ${fmt(p.stop)}<br>
+ TP1: ${fmt(p.tp1)} · TP2: ${fmt(p.tp2)} · TP3: ${fmt(p.tp3)}<br>
+ Quantity: ${fmt(p.qty)} · Notional: $${fmt(p.notional)} · Est. margin: $${fmt(p.margin)} at ${p.leverage}x<br>
+ <span class="risk">Estimated loss at SL ≈ $${fmt(p.riskUsd)}${p.capped?' · Quantity reduced by leverage cap':''}</span></div>`:'';
+ return `<article class="card">
+  <div class="top"><div><div class="symbol">${x.symbol}</div><div class="change">24h quote volume: ${x.volume}</div></div><span class="signal ${s}">${x.signal}</span></div>
+  <div class="price">${x.price}</div>
+  <div class="metrics">
+   <div class="metric"><small>15M RSI</small><b>${x.rsi}</b></div>
+   <div class="metric"><small>ADX trend strength</small><b>${x.adx}</b></div>
+   <div class="metric"><small>Volume</small><b>${x.volRatio}× avg</b></div>
+  </div>
+  <div class="reason">${x.reason}<br>VWAP: ${x.vwap} · Bollinger: ${x.bb}<br>Exit rule: close early if 15M closes across EMA20 against the position and MACD momentum also reverses.</div>
+  ${plan}
+ </article>`;
+}
+async function scan(){
+ const status=$('#status'),cards=$('#cards');
+ status.textContent='Loading Binance Futures markets…';
+ try{
+  const [exchange,tickers]=await Promise.all([get('/fapi/v1/exchangeInfo'),get('/fapi/v1/ticker/24hr')]);
+  const eligible=new Set(exchange.symbols.filter(s=>s.contractType==='PERPETUAL'&&s.quoteAsset==='USDT'&&s.status==='TRADING').map(s=>s.symbol));
+  const top=tickers.filter(t=>eligible.has(t.symbol)).sort((a,b)=>+b.quoteVolume- +a.quoteVolume).slice(0,10);
+  status.textContent='Analyzing 10 markets…';
+  const results=await Promise.all(top.map(async t=>{
+   try{
+    const [k4,k1,k15]=await Promise.all([klines(t.symbol,'4h'),klines(t.symbol,'1h'),klines(t.symbol,'15m')]);
+    const a4=analyze(k4),a1=analyze(k1),a15=analyze(k15);
+    const tr4=trend(a4),tr1=trend(a1),m=a15.macd;
+    const volRatio=a15.volAvg>0?a15.vol/a15.volAvg:0;
+    const volOk=volRatio>=1.2, adxOk=a15.adx>=20;
+    const longChecks=[
+      tr4==='up',tr1==='up',a15.close>a15.e20,a15.e20>a15.e50,
+      a15.rsi>=52&&a15.rsi<=68,m.hist>0&&m.line>m.signal,
+      adxOk,a15.close>a15.vwap,a15.close>a15.bb.mid,volOk
+    ];
+    const shortChecks=[
+      tr4==='down',tr1==='down',a15.close<a15.e20,a15.e20<a15.e50,
+      a15.rsi>=32&&a15.rsi<=48,m.hist<0&&m.line<m.signal,
+      adxOk,a15.close<a15.vwap,a15.close<a15.bb.mid,volOk
+    ];
+    const longScore=longChecks.filter(Boolean).length;
+    const shortScore=shortChecks.filter(Boolean).length;
+    let signal='NO TRADE',reason=`4H ${tr4} · 1H ${tr1} · LONG score ${longScore}/10 · SHORT score ${shortScore}/10. Need 8/10 plus 4H+1H trend agreement.`;
+    if(tr4==='up'&&tr1==='up'&&longScore>=8){signal='LONG';reason=`Bullish confluence ${longScore}/10: trend, EMA, RSI, MACD, ADX, VWAP, Bollinger and volume checks.`}
+    if(tr4==='down'&&tr1==='down'&&shortScore>=8){signal='SHORT';reason=`Bearish confluence ${shortScore}/10: trend, EMA, RSI, MACD, ADX, VWAP, Bollinger and volume checks.`}
+    const plan=tradePlan(signal,a15.close,a15.atr,a15.swingLow,a15.swingHigh);
+    maybeNotify(t.symbol,signal);
+    return {symbol:t.symbol,signal,price:fmt(+t.lastPrice),volume:(+t.quoteVolume/1e6).toFixed(1)+'M USDT',rsi:a15.rsi.toFixed(1),adx:a15.adx.toFixed(1),atr:fmt(a15.atr),vwap:fmt(a15.vwap),bb:`${fmt(a15.bb.lower)} – ${fmt(a15.bb.upper)}`,volRatio:volRatio.toFixed(2),reason,plan};
+   }catch(e){return {symbol:t.symbol,signal:'NO TRADE',price:fmt(+t.lastPrice),volume:(+t.quoteVolume/1e6).toFixed(1)+'M USDT',rsi:'—',atr:'—',volRatio:'—',reason:'Could not analyze: '+e.message}}
+  }));
+  cards.innerHTML=results.map(cardHTML).join('');
+  status.textContent='Updated '+new Date().toLocaleTimeString()+' · refreshes every 60 seconds';
+ }catch(e){
+  status.textContent='Connection error: '+e.message;
+  cards.innerHTML=`<article class="card"><b>Market data unavailable</b><p class="reason">${e.message}. This may be a regional/API restriction or network issue (including HTTP 451). This dashboard does not bypass Binance restrictions.</p></article>`;
+ }
+}
+$('#refresh').addEventListener('click',scan);
+$('#notify').addEventListener('click',async()=>{
+  if(!('Notification' in window)){ $('#status').textContent='This browser does not support notifications.'; return; }
+  const permission=await Notification.requestPermission();
+  alertsEnabled=permission==='granted';
+  $('#notify').textContent=alertsEnabled?'Alerts enabled':'Enable alerts';
+  $('#status').textContent=alertsEnabled?'Browser alerts enabled. Keep this page open to receive alerts.':'Notification permission was not granted.';
+});
+['capital','risk','leverage'].forEach(id=>$('#'+id).addEventListener('change',scan));
+scan();setInterval(scan,60000);
+</script>
+</body>
+</html>
