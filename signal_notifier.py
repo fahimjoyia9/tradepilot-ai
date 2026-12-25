@@ -14,6 +14,11 @@ STATE_FILE = Path("signal_state.json")
 TIMEOUT = 20
 PRODUCT_TYPE = "USDT-FUTURES"
 
+# Liquidity filter: only contracts with at least 10 million USDT
+# of 24-hour quote turnover are eligible. Then scan the top 50.
+MIN_24H_QUOTE_VOLUME_USDT = 10_000_000
+MAX_PAIRS = 50
+
 
 def get(path, params=None):
     response = requests.get(BITGET + path, params=params, timeout=TIMEOUT)
@@ -24,20 +29,33 @@ def get(path, params=None):
     return payload.get("data", [])
 
 
-def top_symbols(limit=10):
+def top_symbols(limit=MAX_PAIRS):
     tickers = get("/api/v2/mix/market/tickers", {"productType": PRODUCT_TYPE})
-    # Keep active USDT perpetual-style contracts; Bitget's productType scopes this
-    # list to USDT-margined futures. Rank by 24h quote turnover.
-    rows = [
-        row for row in tickers
-        if row.get("symbol", "").endswith("USDT")
-        and float(row.get("quoteVolume", 0) or 0) > 0
-    ]
-    rows.sort(key=lambda row: float(row.get("quoteVolume", 0) or 0), reverse=True)
-    chosen = rows[:limit]
+    eligible = []
+    for row in tickers:
+        symbol = row.get("symbol", "")
+        try:
+            quote_volume = float(row.get("quoteVolume", 0) or 0)
+        except (TypeError, ValueError):
+            continue
+        if symbol.endswith("USDT") and quote_volume >= MIN_24H_QUOTE_VOLUME_USDT:
+            row["_quote_volume_num"] = quote_volume
+            eligible.append(row)
+
+    eligible.sort(key=lambda row: row["_quote_volume_num"], reverse=True)
+    chosen = eligible[:limit]
     if not chosen:
-        raise RuntimeError("Bitget returned no USDT-FUTURES tickers.")
-    print("Top symbols by 24h quote volume:", ", ".join(x["symbol"] for x in chosen))
+        raise RuntimeError(
+            "No USDT-FUTURES contracts passed the 24h quote-volume filter "
+            f"of {MIN_24H_QUOTE_VOLUME_USDT:,} USDT."
+        )
+
+    print(
+        f"Liquidity filter: 24h quote volume >= "
+        f"{MIN_24H_QUOTE_VOLUME_USDT:,} USDT"
+    )
+    print(f"Eligible contracts: {len(eligible)}; scanning: {len(chosen)}")
+    print("Top symbols by 24h quote volume: " + ", ".join(x["symbol"] for x in chosen))
     return chosen
 
 
@@ -53,7 +71,6 @@ def candles(symbol, interval):
     )
     if not raw:
         raise RuntimeError(f"No {interval} candles returned for {symbol}")
-    # Bitget returns newest first: timestamp, open, high, low, close, base volume, quote volume.
     raw = list(reversed(raw))
     cols = ["open_time", "open", "high", "low", "close", "volume", "quote_volume"]
     df = pd.DataFrame(raw, columns=cols)
@@ -70,14 +87,17 @@ def indicators(df):
     d["ema20"] = close.ewm(span=20, adjust=False).mean()
     d["ema50"] = close.ewm(span=50, adjust=False).mean()
     d["ema200"] = close.ewm(span=200, adjust=False).mean()
+
     delta = close.diff()
     gain, loss = delta.clip(lower=0), -delta.clip(upper=0)
     avg_gain = gain.ewm(alpha=1/14, min_periods=14, adjust=False).mean()
     avg_loss = loss.ewm(alpha=1/14, min_periods=14, adjust=False).mean()
     rs = avg_gain / avg_loss.replace(0, float("nan"))
     d["rsi"] = (100 - 100 / (1 + rs)).fillna(50)
+
     macd = close.ewm(span=12, adjust=False).mean() - close.ewm(span=26, adjust=False).mean()
     d["macd_hist"] = macd - macd.ewm(span=9, adjust=False).mean()
+
     prev = close.shift(1)
     tr = pd.concat(
         [d["high"] - d["low"], (d["high"] - prev).abs(), (d["low"] - prev).abs()],
@@ -94,6 +114,7 @@ def analyze(symbol):
     m15_df = indicators(candles(symbol, "15m"))
     if min(len(h4_df), len(h1_df), len(m15_df)) < 205:
         raise RuntimeError(f"Not enough closed candles for indicators: {symbol}")
+
     h4 = h4_df.iloc[-1]
     h1 = h1_df.iloc[-1]
     m15 = m15_df.iloc[-1]
@@ -174,7 +195,8 @@ def main():
     now = datetime.now(timezone.utc).isoformat()
     alerts = 0
     errors = 0
-    symbols = top_symbols(10)
+    symbols = top_symbols(MAX_PAIRS)
+
     for ticker in symbols:
         symbol = ticker["symbol"]
         try:
@@ -182,17 +204,20 @@ def main():
             if not signal:
                 print(f"{symbol}: NO TRADE")
                 continue
+
             key = f"{symbol}:{signal['side']}"
             stamp = str(signal["candle"])
             if state.get(key) == stamp:
                 print(f"{symbol}: duplicate candle alert skipped")
                 continue
+
             send_push(signal)
             state[key] = stamp
             alerts += 1
         except Exception as exc:
             errors += 1
             print(f"{symbol}: scan/send error: {exc}")
+
     state["_last_run_utc"] = now
     STATE_FILE.write_text(json.dumps(state, indent=2))
     print(f"Scan complete. New alerts sent: {alerts}; symbol errors: {errors}")
