@@ -6,39 +6,63 @@ from datetime import datetime, timezone
 import pandas as pd
 import requests
 
-BINANCE = "https://fapi.binance.com"
+BITGET = "https://api.bitget.com"
 ONESIGNAL = "https://api.onesignal.com/notifications"
 APP_ID = os.environ["ONESIGNAL_APP_ID"]
 REST_KEY = os.environ["ONESIGNAL_REST_API_KEY"]
 STATE_FILE = Path("signal_state.json")
-TIMEOUT = 15
+TIMEOUT = 20
+PRODUCT_TYPE = "USDT-FUTURES"
+
 
 def get(path, params=None):
-    response = requests.get(BINANCE + path, params=params, timeout=TIMEOUT)
+    response = requests.get(BITGET + path, params=params, timeout=TIMEOUT)
     response.raise_for_status()
-    return response.json()
+    payload = response.json()
+    if payload.get("code") != "00000":
+        raise RuntimeError(f"Bitget API error: {payload}")
+    return payload.get("data", [])
+
 
 def top_symbols(limit=10):
-    info, tickers = get("/fapi/v1/exchangeInfo"), get("/fapi/v1/ticker/24hr")
-    valid = {
-        x["symbol"] for x in info["symbols"]
-        if x.get("status") == "TRADING"
-        and x.get("contractType") == "PERPETUAL"
-        and x.get("quoteAsset") == "USDT"
-    }
-    rows = [x for x in tickers if x["symbol"] in valid]
-    rows.sort(key=lambda x: float(x.get("quoteVolume", 0)), reverse=True)
-    return rows[:limit]
+    tickers = get("/api/v2/mix/market/tickers", {"productType": PRODUCT_TYPE})
+    # Keep active USDT perpetual-style contracts; Bitget's productType scopes this
+    # list to USDT-margined futures. Rank by 24h quote turnover.
+    rows = [
+        row for row in tickers
+        if row.get("symbol", "").endswith("USDT")
+        and float(row.get("quoteVolume", 0) or 0) > 0
+    ]
+    rows.sort(key=lambda row: float(row.get("quoteVolume", 0) or 0), reverse=True)
+    chosen = rows[:limit]
+    if not chosen:
+        raise RuntimeError("Bitget returned no USDT-FUTURES tickers.")
+    print("Top symbols by 24h quote volume:", ", ".join(x["symbol"] for x in chosen))
+    return chosen
+
 
 def candles(symbol, interval):
-    raw = get("/fapi/v1/klines", {"symbol": symbol, "interval": interval, "limit": 260})
-    cols = ["open_time","open","high","low","close","volume","close_time",
-            "quote_volume","trades","taker_base","taker_quote","ignore"]
+    raw = get(
+        "/api/v2/mix/market/candles",
+        {
+            "symbol": symbol,
+            "productType": PRODUCT_TYPE,
+            "granularity": interval,
+            "limit": "260",
+        },
+    )
+    if not raw:
+        raise RuntimeError(f"No {interval} candles returned for {symbol}")
+    # Bitget returns newest first: timestamp, open, high, low, close, base volume, quote volume.
+    raw = list(reversed(raw))
+    cols = ["open_time", "open", "high", "low", "close", "volume", "quote_volume"]
     df = pd.DataFrame(raw, columns=cols)
-    for col in ["open","high","low","close","volume"]:
+    for col in ["open", "high", "low", "close", "volume", "quote_volume"]:
         df[col] = pd.to_numeric(df[col], errors="coerce")
+    df["open_time"] = pd.to_numeric(df["open_time"], errors="coerce")
     # Exclude the currently forming candle.
-    return df.iloc[:-1].reset_index(drop=True)
+    return df.iloc[:-1].dropna(subset=["open", "high", "low", "close"]).reset_index(drop=True)
+
 
 def indicators(df):
     d = df.copy()
@@ -55,36 +79,54 @@ def indicators(df):
     macd = close.ewm(span=12, adjust=False).mean() - close.ewm(span=26, adjust=False).mean()
     d["macd_hist"] = macd - macd.ewm(span=9, adjust=False).mean()
     prev = close.shift(1)
-    tr = pd.concat([d["high"]-d["low"], (d["high"]-prev).abs(),
-                    (d["low"]-prev).abs()], axis=1).max(axis=1)
+    tr = pd.concat(
+        [d["high"] - d["low"], (d["high"] - prev).abs(), (d["low"] - prev).abs()],
+        axis=1,
+    ).max(axis=1)
     d["atr"] = tr.ewm(alpha=1/14, min_periods=14, adjust=False).mean()
     d["vol_avg"] = d["volume"].rolling(20).mean()
     return d
 
+
 def analyze(symbol):
-    h4 = indicators(candles(symbol, "4h")).iloc[-1]
-    h1 = indicators(candles(symbol, "1h")).iloc[-1]
+    h4_df = indicators(candles(symbol, "4H"))
+    h1_df = indicators(candles(symbol, "1H"))
     m15_df = indicators(candles(symbol, "15m"))
+    if min(len(h4_df), len(h1_df), len(m15_df)) < 205:
+        raise RuntimeError(f"Not enough closed candles for indicators: {symbol}")
+    h4 = h4_df.iloc[-1]
+    h1 = h1_df.iloc[-1]
     m15 = m15_df.iloc[-1]
     price = float(m15["close"])
     atr = float(m15["atr"]) if pd.notna(m15["atr"]) else price * 0.005
-    bullish = (h4.ema20 > h4.ema50 and h4.close > h4.ema200
-               and h1.ema20 > h1.ema50 and h1.close > h1.ema200)
-    bearish = (h4.ema20 < h4.ema50 and h4.close < h4.ema200
-               and h1.ema20 < h1.ema50 and h1.close < h1.ema200)
+
+    bullish = (
+        h4.ema20 > h4.ema50 and h4.close > h4.ema200
+        and h1.ema20 > h1.ema50 and h1.close > h1.ema200
+    )
+    bearish = (
+        h4.ema20 < h4.ema50 and h4.close < h4.ema200
+        and h1.ema20 < h1.ema50 and h1.close < h1.ema200
+    )
     vol_ok = pd.notna(m15.vol_avg) and m15.volume > m15.vol_avg
     long_ok = bullish and 50 <= m15.rsi <= 68 and m15.macd_hist > 0 and vol_ok
     short_ok = bearish and 32 <= m15.rsi <= 50 and m15.macd_hist < 0 and vol_ok
     candle_time = int(m15_df.iloc[-1]["open_time"])
+
     if long_ok:
-        return {"symbol": symbol, "side": "LONG", "entry": price,
-                "sl": price - 1.5*atr, "tp": price + 3*atr, "candle": candle_time,
-                "rsi": float(m15.rsi)}
+        return {
+            "symbol": symbol, "side": "LONG", "entry": price,
+            "sl": price - 1.5 * atr, "tp": price + 3 * atr,
+            "candle": candle_time, "rsi": float(m15.rsi),
+        }
     if short_ok:
-        return {"symbol": symbol, "side": "SHORT", "entry": price,
-                "sl": price + 1.5*atr, "tp": price - 3*atr, "candle": candle_time,
-                "rsi": float(m15.rsi)}
+        return {
+            "symbol": symbol, "side": "SHORT", "entry": price,
+            "sl": price + 1.5 * atr, "tp": price - 3 * atr,
+            "candle": candle_time, "rsi": float(m15.rsi),
+        }
     return None
+
 
 def load_state():
     if STATE_FILE.exists():
@@ -94,6 +136,7 @@ def load_state():
             pass
     return {}
 
+
 def send_push(signal):
     side = signal["side"]
     symbol = signal["symbol"]
@@ -101,30 +144,38 @@ def send_push(signal):
     body = (
         f"Entry ref: {signal['entry']:.8g} | Stop: {signal['sl']:.8g} | "
         f"Target: {signal['tp']:.8g} | 15M RSI: {signal['rsi']:.1f}. "
-        "Research alert only; verify before trading."
+        "Bitget market data; research alert only; verify before trading."
     )
     payload = {
         "app_id": APP_ID,
         "included_segments": ["Subscribed Users"],
         "headings": {"en": title},
         "contents": {"en": body},
-        "url": "https://fahimjoyia9.github.io/tradepilot-ai/"
+        "url": "https://fahimjoyia9.github.io/tradepilot-ai/",
     }
-    r = requests.post(
-        ONESIGNAL, json=payload, timeout=TIMEOUT,
-        headers={"Authorization": f"key {REST_KEY}", "Content-Type": "application/json"}
+    response = requests.post(
+        ONESIGNAL,
+        json=payload,
+        timeout=TIMEOUT,
+        headers={
+            "Authorization": f"key {REST_KEY}",
+            "Content-Type": "application/json",
+        },
     )
-    r.raise_for_status()
-    result = r.json()
+    response.raise_for_status()
+    result = response.json()
     if not result.get("id"):
         raise RuntimeError(f"OneSignal did not create notification: {result}")
     print(f"Notification sent: {title}; id={result['id']}")
+
 
 def main():
     state = load_state()
     now = datetime.now(timezone.utc).isoformat()
     alerts = 0
-    for ticker in top_symbols(10):
+    errors = 0
+    symbols = top_symbols(10)
+    for ticker in symbols:
         symbol = ticker["symbol"]
         try:
             signal = analyze(symbol)
@@ -140,10 +191,12 @@ def main():
             state[key] = stamp
             alerts += 1
         except Exception as exc:
+            errors += 1
             print(f"{symbol}: scan/send error: {exc}")
     state["_last_run_utc"] = now
     STATE_FILE.write_text(json.dumps(state, indent=2))
-    print(f"Scan complete. New alerts sent: {alerts}")
+    print(f"Scan complete. New alerts sent: {alerts}; symbol errors: {errors}")
+
 
 if __name__ == "__main__":
     main()
