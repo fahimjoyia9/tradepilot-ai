@@ -66,17 +66,17 @@ def candles(symbol, interval):
             "symbol": symbol,
             "productType": PRODUCT_TYPE,
             "granularity": interval,
-            "limit": "260",
+            "limit": "1000",
         },
     )
     if not raw:
         raise RuntimeError(f"No {interval} candles returned for {symbol}")
-    raw = list(reversed(raw))
     cols = ["open_time", "open", "high", "low", "close", "volume", "quote_volume"]
     df = pd.DataFrame(raw, columns=cols)
     for col in ["open", "high", "low", "close", "volume", "quote_volume"]:
         df[col] = pd.to_numeric(df[col], errors="coerce")
     df["open_time"] = pd.to_numeric(df["open_time"], errors="coerce")
+            df = df.sort_values("open_time")
     # Exclude the currently forming candle.
     return df.iloc[:-1].dropna(subset=["open", "high", "low", "close"]).reset_index(drop=True)
 
