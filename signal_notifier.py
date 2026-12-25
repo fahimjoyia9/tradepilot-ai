@@ -76,11 +76,9 @@ def candles(symbol, interval):
     for col in ["open", "high", "low", "close", "volume", "quote_volume"]:
         df[col] = pd.to_numeric(df[col], errors="coerce")
     df["open_time"] = pd.to_numeric(df["open_time"], errors="coerce")
-            df = df.sort_values("open_time")
+    df = df.sort_values("open_time")
     # Exclude the currently forming candle.
     return df.iloc[:-1].dropna(subset=["open", "high", "low", "close"]).reset_index(drop=True)
-
-
 def indicators(df):
     d = df.copy()
     close = d["close"]
