@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0b1020">
-<title>TradePilot AI — Futures Signals</title>
+<title>TradePilot AI — Demo Signals</title>
 <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
 <script>
 window.OneSignalDeferred = window.OneSignalDeferred || [];
@@ -15,233 +15,89 @@ OneSignalDeferred.push(async function(OneSignal) {
     serviceWorkerParam: { scope: "/tradepilot-ai/" }
   });
   window.tradePilotOneSignal = OneSignal;
-  window.tradePilotOneSignalReady = true;
 });
 </script>
 <style>
-:root{color-scheme:dark;--bg:#0b1020;--panel:#131b2e;--panel2:#0d1526;--line:#26334d;--muted:#9aa9c2;--text:#edf3ff;--green:#20c997;--red:#ff657a;--yellow:#f5c451;--blue:#75a7ff}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,-apple-system,Segoe UI,sans-serif}
-header,main{max-width:1120px;margin:auto;padding-left:16px;padding-right:16px}header{padding-top:22px;padding-bottom:12px}
-h1{margin:0;font-size:25px}header p{color:var(--muted);font-size:13px;margin:6px 0}
-main{padding-bottom:30px}.toolbar{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin:12px 0}
-button{border:0;border-radius:9px;padding:10px 14px;background:#24416f;color:white;font-weight:700;cursor:pointer}
-button.secondary{background:#35445f}button:disabled{opacity:.6}
-#status{font-size:12px;color:var(--muted);flex:1;min-width:180px}
-.note{border:1px solid var(--line);background:#10192b;padding:12px;border-radius:10px;color:var(--muted);font-size:12px;line-height:1.55;margin:12px 0}
-.settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:12px 0}
-.setting{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px}
-.setting label{display:block;color:var(--muted);font-size:11px;margin-bottom:5px}
-.setting input{width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:8px}
-.summary{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
-.pill{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:7px 11px;color:var(--muted);font-size:12px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(275px,1fr));gap:12px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:14px;min-width:0}
-.top{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.symbol{font-weight:800;font-size:17px}.change{font-size:11px;color:var(--muted);margin-top:3px}
-.signal{font-weight:800;padding:6px 9px;border-radius:7px;font-size:12px;white-space:nowrap}
-.long{background:#123d35;color:#5ee4b8}.short{background:#48212d;color:#ff8fa0}.none{background:#3d3420;color:#f7d47a}
-.price{font-size:18px;font-weight:750;margin-top:12px;font-variant-numeric:tabular-nums}
-.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:12px}
-.metric{background:var(--panel2);border-radius:8px;padding:8px;min-width:0}.metric small{display:block;color:var(--muted);font-size:10px}.metric b{font-size:13px;overflow-wrap:anywhere}
-.reason{font-size:11px;color:var(--muted);margin-top:10px;line-height:1.5}
-.plan{margin-top:12px;padding:10px;border-radius:9px;background:var(--panel2);border:1px solid var(--line);font-size:12px;line-height:1.75}
-.plan strong{font-size:13px}.plan .risk{color:var(--yellow)}
-.planGrid{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;margin-top:6px}
-.planGrid span{color:var(--muted)}.planGrid b{font-variant-numeric:tabular-nums}
-footer{max-width:1120px;margin:auto;padding:18px 16px;color:var(--muted);font-size:11px;text-align:center}
-.error{color:#ff9aaa}
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:900px;padding:16px;background:#0b1020;color:#edf3ff;font:15px system-ui,sans-serif}
+h1{margin:0;font-size:24px}h2{font-size:16px;margin:22px 0 8px}
+p,small{color:#9aa9c2;line-height:1.5}
+button{border:0;border-radius:9px;padding:10px 14px;margin-right:6px;background:#24416f;color:#fff;font-weight:700}
+.box{background:#131b2e;border:1px solid #26334d;border-radius:12px;padding:12px;margin:8px 0}
+.row{display:flex;justify-content:space-between;gap:10px;margin:4px 0}
+.g{color:#5ee4b8}.r{color:#ff8fa0}.y{color:#f5c451}
 </style>
 </head>
 <body>
-<header>
-  <h1>TradePilot AI</h1>
-  <p>USDT Futures · 50 liquid markets · Signal-only dashboard</p>
-</header>
-<main>
-  <div class="toolbar">
-    <button id="refresh">Refresh now</button>
-    <button id="notify" class="secondary">Enable OneSignal alerts</button>
-    <span id="status">Connecting to Bitget public futures data…</span>
-  </div>
-  <div class="note">
-    <b>Strategy:</b> closed 4H + 1H trend confirmation, with 15M EMA 20/50/200, RSI 14, MACD, volume and ATR checks.
-    Only the top 50 USDT perpetual contracts with at least $10M 24-hour quote volume are scanned.
-    <br><b>Important:</b> Market data is from Bitget because the Binance market-data endpoint returned a regional restriction in the GitHub runner. Verify the price on Binance before any trade. No orders are placed and no profit is guaranteed.
-  </div>
-  <section class="settings" aria-label="Risk settings">
-    <div class="setting"><label for="capital">Capital (USDT)</label><input id="capital" type="number" min="10" max="100000" step="10" value="100"></div>
-    <div class="setting"><label for="risk">Risk per trade (%)</label><input id="risk" type="number" min="0.25" max="2" step="0.25" value="1"></div>
-    <div class="setting"><label for="leverage">Maximum leverage (x)</label><input id="leverage" type="number" min="1" max="20" step="1" value="5"></div>
-  </section>
-  <div class="note">
-    <b>Trade plan:</b> Entry is the last closed 15M candle. Stop-loss is estimated at 1.5 ATR; TP1/TP2/TP3 are 1R/2R/3R. Position size is limited by selected risk and leverage (maximum 20x). Fees, funding, slippage and contract quantity rules are not included. These are estimates, not exchange orders.
-  </div>
-  <div class="summary">
-    <span class="pill" id="pairCount">Markets: —</span>
-    <span class="pill" id="signalCount">Active signals: —</span>
-    <span class="pill">Minimum 24h volume: $10M</span>
-    <span class="pill">Refresh: 60 seconds</span>
-  </div>
-  <section id="cards" class="grid"></section>
-</main>
-<footer>TradePilot AI · Public market data only · Never share API secrets in this website.</footer>
+<h1>TradePilot AI</h1>
+<p class="y"><b>DEMO / paper trading.</b> Profit is not guaranteed. Do not treat these as proven signals.</p>
+<p>Method: 4H candles, 9 of 10 indicators, daily trend filter, stop 2 ATR, target 3R. $300 capital, about $3 risk per trade, 10x isolated, up to 3 open trades.</p>
+<button id="refresh">Refresh</button><button id="notify">Enable alerts</button>
+<p id="status">Loading…</p>
+<h2>Results</h2><div id="summary" class="box">—</div>
+<h2>Open demo trades</h2><div id="open"></div>
+<h2>Closed trades (newest first)</h2><div id="closed" class="box">—</div>
 <script>
 'use strict';
-const API='https://api.bitget.com/api/v2/mix/market';
-const PRODUCT='USDT-FUTURES';
-const MIN_VOLUME=10000000;
-const MAX_PAIRS=50;
-const $=s=>document.querySelector(s);
-const fmt=n=>{
-  if(!Number.isFinite(Number(n))) return '—';
-  const x=Number(n);
-  return x.toLocaleString('en-US',{maximumFractionDigits:x<1?7:2});
+const $ = id => document.getElementById(id);
+const num = n => Number(n).toPrecision(6);
+const row = (a, b, c = '') => `<div class="row"><span>${a}</span><b class="${c}">${b}</b></div>`;
+const signed = r => (r >= 0 ? '+' : '') + r.toFixed(2) + 'R';
+
+async function prices() {
+  try {
+    const r = await fetch('https://api.bitget.com/api/v2/mix/market/tickers?productType=USDT-FUTURES', {cache: 'no-store'});
+    const j = await r.json();
+    return Object.fromEntries(j.data.map(t => [t.symbol, Number(t.lastPr)]));
+  } catch (e) { return {}; }
+}
+
+function card(symbol, t, price) {
+  const stopPct = Math.abs(t.entry - t.sl) / t.entry;
+  const size = 3 / (stopPct + 0.0016);
+  const move = price ? t.side * (price - t.entry) / Math.abs(t.entry - t.sl) : null;
+  return `<div class="box">
+    ${row(`<b>${symbol}</b>`, t.side === 1 ? 'LONG' : 'SHORT', t.side === 1 ? 'g' : 'r')}
+    ${row('Entry', num(t.entry))}${row('Stop loss', num(t.sl), 'r')}${row('Target', num(t.tp), 'g')}
+    ${row('Position / margin', '$' + size.toFixed(0) + ' / $' + (size / 10).toFixed(0))}
+    ${price ? row('Price now', num(price) + ' (' + signed(move) + ')', move >= 0 ? 'g' : 'r') : ''}
+    <small>Signal: ${new Date(t.opened).toLocaleString()}. Do not enter late.</small></div>`;
+}
+
+async function load() {
+  try {
+    const r = await fetch('signal_state.json?t=' + Date.now(), {cache: 'no-store'});
+    if (!r.ok) throw new Error('signal_state.json: HTTP ' + r.status);
+    const state = await r.json();
+    const open = Object.entries(state.open || {});
+    const results = state.results || [];
+    const live = open.length ? await prices() : {};
+    const total = results.reduce((s, x) => s + x.r, 0);
+    const wins = results.filter(x => x.r > 0).length;
+    $('summary').innerHTML =
+      row('Closed trades', results.length) +
+      row('Win rate', results.length ? (100 * wins / results.length).toFixed(1) + '%' : '—') +
+      row('Total after fees', signed(total), total >= 0 ? 'g' : 'r') +
+      '<small>Funding fees are not included. Judge only after at least 50 closed trades.</small>';
+    $('open').innerHTML = open.map(([s, t]) => card(s, t, live[s])).join('') ||
+      '<div class="box">No open trade. Waiting for a signal.</div>';
+    $('closed').innerHTML = results.slice(-30).reverse()
+      .map(x => row(x.symbol, signed(x.r), x.r > 0 ? 'g' : 'r')).join('') || 'None yet.';
+    $('status').textContent = 'Page updated ' + new Date().toLocaleTimeString();
+  } catch (e) {
+    $('status').textContent = 'Could not load: ' + e.message;
+  }
+}
+
+$('refresh').onclick = load;
+$('notify').onclick = async () => {
+  if (!window.tradePilotOneSignal) { $('status').textContent = 'Alerts still loading, try again.'; return; }
+  await window.tradePilotOneSignal.Notifications.requestPermission();
+  $('status').textContent = 'Permission request done.';
 };
-const settings=()=>{
-  const capital=Math.max(10,Math.min(100000,Number($('#capital').value)||100));
-  const riskPct=Math.max(.25,Math.min(2,Number($('#risk').value)||1));
-  const leverage=Math.max(1,Math.min(20,Number($('#leverage').value)||5));
-  return {capital,riskPct,leverage};
-};
-async function get(path){
-  const r=await fetch(API+path,{cache:'no-store'});
-  if(!r.ok) throw new Error('Bitget HTTP '+r.status);
-  const j=await r.json();
-  if(j.code && j.code!=='00000') throw new Error(j.msg||'Bitget API error');
-  return j.data;
-}
-function ema(a,p){
-  const k=2/(p+1);let v=a[0];const out=[v];
-  for(let i=1;i<a.length;i++){v=a[i]*k+v*(1-k);out.push(v);}
-  return out;
-}
-function rsi(a,p=14){
-  if(a.length<p+2)return 50;
-  let gain=0,loss=0;
-  for(let i=1;i<=p;i++){const d=a[i]-a[i-1];gain+=Math.max(d,0);loss+=Math.max(-d,0);}
-  let ag=gain/p,al=loss/p;
-  for(let i=p+1;i<a.length;i++){const d=a[i]-a[i-1];ag=(ag*(p-1)+Math.max(d,0))/p;al=(al*(p-1)+Math.max(-d,0))/p;}
-  return al===0?100:100-100/(1+ag/al);
-}
-function macd(a){
-  const e12=ema(a,12),e26=ema(a,26),line=a.map((_,i)=>e12[i]-e26[i]),sig=ema(line,9);
-  return {hist:line.at(-1)-sig.at(-1)};
-}
-function atr(c,p=14){
-  const tr=[];
-  for(let i=1;i<c.length;i++){const x=c[i],pr=c[i-1];tr.push(Math.max(x.h-x.l,Math.abs(x.h-pr.c),Math.abs(x.l-pr.c)));}
-  return tr.slice(-p).reduce((s,v)=>s+v,0)/Math.min(p,tr.length);
-}
-function analyze(raw,intervalMs){
-  const candles=raw.map(x=>({t:+x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[5]})).sort((a,b)=>a.t-b.t);
-  const now=Date.now();
-  const c=candles.filter(x=>x.t+intervalMs <= now); // use closed candles only
-  const close=c.map(x=>x.c),vol=c.map(x=>x.v);
-  if(close.length<205)throw new Error('Not enough closed candle history');
-  return {
-    close:close.at(-1),e20:ema(close,20).at(-1),e50:ema(close,50).at(-1),e200:ema(close,200).at(-1),
-    rsi:rsi(close),macd:macd(close),atr:atr(c),vol:vol.at(-1),
-    volAvg:vol.slice(-21,-1).reduce((s,v)=>s+v,0)/20,
-    swingLow:Math.min(...c.slice(-12).map(x=>x.l)),
-    swingHigh:Math.max(...c.slice(-12).map(x=>x.h))
-  };
-}
-function trend(a){return a.close>a.e200&&a.e20>a.e50?'up':a.close<a.e200&&a.e20<a.e50?'down':'flat';}
-async function candles(symbol,granularity){
-  const q=new URLSearchParams({symbol,productType:PRODUCT,granularity,limit:'230'});
-  return get('/candles?'+q.toString());
-}
-function makePlan(signal,a){
-  if(!['LONG','SHORT'].includes(signal)||!Number.isFinite(a.atr)||a.atr<=0)return null;
-  const {capital,riskPct,leverage}=settings();
-  const entry=a.close;
-  const stopDistance=1.5*a.atr;
-  const stop=signal==='LONG'?entry-stopDistance:entry+stopDistance;
-  const riskDistance=Math.abs(entry-stop);
-  const riskUsd=capital*riskPct/100;
-  const qtyByRisk=riskUsd/riskDistance;
-  const qtyByLeverage=(capital*leverage)/entry;
-  const qty=Math.min(qtyByRisk,qtyByLeverage);
-  const sign=signal==='LONG'?1:-1;
-  return {entry,stop,tp1:entry+sign*riskDistance,tp2:entry+sign*2*riskDistance,tp3:entry+sign*3*riskDistance,
-    qty,notional:qty*entry,margin:qty*entry/leverage,riskUsd,leverage,capped:qtyByLeverage<qtyByRisk};
-}
-function cardHTML(x){
-  const cls=x.signal==='LONG'?'long':x.signal==='SHORT'?'short':'none';
-  const p=x.plan;
-  const plan=p?`<div class="plan"><strong>Trade plan · estimated levels</strong>
-    <div class="planGrid">
-      <span>Entry</span><b>${fmt(p.entry)}</b><span>Stop Loss</span><b>${fmt(p.stop)}</b>
-      <span>Take Profit 1</span><b>${fmt(p.tp1)}</b><span>Take Profit 2</span><b>${fmt(p.tp2)}</b>
-      <span>Take Profit 3</span><b>${fmt(p.tp3)}</b><span>Quantity</span><b>${fmt(p.qty)}</b>
-      <span>Est. margin</span><b>${fmt(p.margin)} USDT</b><span>Notional</span><b>${fmt(p.notional)} USDT</b>
-    </div><div class="risk">Estimated loss at SL ≈ ${fmt(p.riskUsd)} USDT${p.capped?' · size capped by leverage':''}</div>
-  </div>`:'';
-  return `<article class="card">
-    <div class="top"><div><div class="symbol">${x.symbol}</div><div class="change">24h quote volume: ${(x.volume/1e6).toFixed(1)}M USDT</div></div><span class="signal ${cls}">${x.signal}</span></div>
-    <div class="price">${fmt(x.price)} USDT</div>
-    <div class="metrics">
-      <div class="metric"><small>15M RSI</small><b>${x.rsi}</b></div>
-      <div class="metric"><small>15M ATR</small><b>${fmt(x.atr)}</b></div>
-      <div class="metric"><small>Volume / avg</small><b>${x.volRatio}×</b></div>
-    </div>
-    <div class="reason">${x.reason}</div>${plan}
-  </article>`;
-}
-async function mapLimit(items,limit,fn){
-  const out=new Array(items.length);let i=0;
-  const workers=Array.from({length:Math.min(limit,items.length)},async()=>{
-    while(true){const n=i++;if(n>=items.length)return;try{out[n]=await fn(items[n]);}catch(e){out[n]={symbol:items[n].symbol,signal:'ERROR',price:+items[n].lastPr,volume:+items[n].quoteVolume,reason:e.message};}}
-  });
-  await Promise.all(workers);return out;
-}
-async function scan(){
-  const status=$('#status'),cards=$('#cards');
-  $('#refresh').disabled=true;status.textContent='Loading liquid USDT perpetual contracts…';
-  try{
-    const tickers=await get('/tickers?productType='+PRODUCT);
-    const top=tickers.filter(t=>t.symbol.endsWith('USDT')&&Number(t.quoteVolume)>=MIN_VOLUME&&Number(t.lastPr)>0)
-      .sort((a,b)=>Number(b.quoteVolume)-Number(a.quoteVolume)).slice(0,MAX_PAIRS);
-    if(!top.length)throw new Error('No contracts passed the $10M volume filter.');
-    status.textContent=`Analyzing ${top.length} liquid markets…`;
-    $('#pairCount').textContent=`Markets: ${top.length}`;
-    const results=await mapLimit(top,5,async t=>{
-      const [k4,k1,k15]=await Promise.all([candles(t.symbol,'4H'),candles(t.symbol,'1H'),candles(t.symbol,'15m')]);
-      const a4=analyze(k4,4*60*60*1000),a1=analyze(k1,60*60*1000),a15=analyze(k15,15*60*1000);
-      const tr4=trend(a4),tr1=trend(a1),m=a15.macd;
-      const volOk=a15.vol>a15.volAvg;
-      const long=tr4==='up'&&tr1==='up'&&a15.rsi>=50&&a15.rsi<=68&&m.hist>0&&volOk;
-      const short=tr4==='down'&&tr1==='down'&&a15.rsi<=50&&a15.rsi>=32&&m.hist<0&&volOk;
-      const signal=long?'LONG':short?'SHORT':'NO TRADE';
-      const reason=signal==='LONG'?'4H + 1H bullish; 15M EMA, RSI, MACD and volume conditions aligned.':
-        signal==='SHORT'?'4H + 1H bearish; 15M EMA, RSI, MACD and volume conditions aligned.':
-        `4H ${tr4} · 1H ${tr1} · RSI ${a15.rsi.toFixed(1)} · ${volOk?'volume confirmed':'volume not confirmed'}`;
-      return {symbol:t.symbol,signal,price:Number(t.lastPr),volume:Number(t.quoteVolume),rsi:a15.rsi.toFixed(1),atr:a15.atr,volRatio:(a15.volAvg>0?a15.vol/a15.volAvg:0).toFixed(2),reason,plan:makePlan(signal,a15)};
-    });
-    cards.innerHTML=results.map(cardHTML).join('');
-    const active=results.filter(x=>x.signal==='LONG'||x.signal==='SHORT').length;
-    $('#signalCount').textContent=`Active signals: ${active}`;
-    const errors=results.filter(x=>x.signal==='ERROR').length;
-    status.textContent=`Updated ${new Date().toLocaleTimeString()} · ${top.length} scanned · ${errors} errors · refreshes every 60 sec`;
-  }catch(e){
-    status.textContent='Connection error: '+e.message;
-    cards.innerHTML=`<article class="card error"><b>Market data unavailable</b><div class="reason">${e.message}</div></article>`;
-    $('#pairCount').textContent='Markets: —';$('#signalCount').textContent='Active signals: —';
-  }finally{$('#refresh').disabled=false;}
-}
-$('#refresh').addEventListener('click',scan);
-$('#notify').addEventListener('click',async()=>{
-  const b=$('#notify');b.disabled=true;
-  try{
-    if(!window.tradePilotOneSignalReady)throw new Error('OneSignal is still loading. Wait a few seconds and try again.');
-    await window.tradePilotOneSignal.Notifications.requestPermission();
-    $('#status').textContent='OneSignal permission request completed. Check that this browser is subscribed.';
-    b.textContent='OneSignal permission requested';
-  }catch(e){$('#status').textContent='OneSignal: '+e.message;}
-  finally{b.disabled=false;}
-});
-['capital','risk','leverage'].forEach(id=>$('#'+id).addEventListener('change',scan));
-scan();setInterval(scan,60000);
+load();
+setInterval(load, 60000);
 </script>
 </body>
 </html>
