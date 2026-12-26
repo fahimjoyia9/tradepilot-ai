@@ -189,7 +189,7 @@ def send_push(signal):
 
 
 def main():
-        send_push({"symbol": "TEST", "side": "LONG", "entry": 1, "sl": 1, "tp": 1, "rsi": 50})
+    send_push({"symbol": "TEST", "side": "LONG", "entry": 1, "sl": 1, "tp": 1, "rsi": 50})
     state = load_state()
     now = datetime.now(timezone.utc).isoformat()
     alerts = 0
