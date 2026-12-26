@@ -167,7 +167,7 @@ def send_push(signal):
     )
     payload = {
         "app_id": APP_ID,
-        "included_segments": ["Total Subscriptions"],
+        "included_segments": ["Total Users"],
         "headings": {"en": title},
         "contents": {"en": body},
         "url": "https://fahimjoyia9.github.io/tradepilot-ai/",
