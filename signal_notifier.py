@@ -44,6 +44,37 @@ def check_exit(trade, d):
     return None
 
 
+def test_track(symbol, d, state):
+    """Looser demo-only rules (8/10, no daily filter), recorded separately. Not backtested."""
+    opens = state.setdefault("test_open", {})
+    results = state.setdefault("test_results", [])
+    trade = opens.get(symbol)
+    if trade:
+        gross = check_exit(trade, d)
+        if gross is None:
+            return
+        cost = 2 * COST_PER_SIDE * trade["entry"] / abs(trade["entry"] - trade["sl"])
+        results.append({"symbol": symbol, "r": round(gross - cost, 3)})
+        del opens[symbol]
+        push(f"TEST closed: {symbol} {'WIN' if gross > 0 else 'LOSS'}",
+             f"{gross - cost:+.2f}R. TEST total {sum(x['r'] for x in results):+.2f}R in {len(results)} trades.")
+
+    def side_of(row):
+        return 1 if row["long"] >= 8 else -1 if row["short"] >= 8 else 0
+
+    last, s = d.iloc[-1], side_of(d.iloc[-1])
+    age = (time.time() * 1000 - last.close_time) / 60_000
+    entry, risk = float(last.close), STOP_ATR * float(last.atr)
+    if s == 0 or s == side_of(d.iloc[-2]) or age > MAX_AGE_MIN or risk / entry > MAX_STOP:
+        return
+    sl, tp = entry - s * risk, entry + s * TARGET_R * risk
+    size = CAPITAL * RISK_PCT / (risk / entry + 2 * COST_PER_SIDE)
+    push(f"TEST {'LONG' if s == 1 else 'SHORT'} {symbol}",
+         f"Entry {entry:.6g} | Stop {sl:.6g} | Target {tp:.6g} | "
+         f"Position ${size:.0f}, margin ${size / LEVERAGE:.0f} at {LEVERAGE}x isolated")
+    opens[symbol] = {"side": s, "entry": entry, "sl": sl, "tp": tp, "opened": int(last.close_time)}
+
+
 def main():
     try:
         state = json.loads(STATE_FILE.read_text())
@@ -61,6 +92,8 @@ def main():
             state.setdefault("market", {})[symbol] = {
                 "close": float(last.close), "long": int(last["long"]), "short": int(last["short"]),
                 "trend": 0 if last.trend != last.trend else int(last.trend)}
+
+            test_track(symbol, d, state)
 
             trade = open_trades.get(symbol)
             if trade:
