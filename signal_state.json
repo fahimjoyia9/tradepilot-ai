@@ -9,55 +9,55 @@
   "seen": {},
   "market": {
     "BTCUSDT": {
-      "close": 49985.5,
+      "close": 49872.8,
       "long": 8,
       "short": 2,
       "trend": -1
     },
     "ETHUSDT": {
-      "close": 1597.39,
+      "close": 1595.45,
       "long": 9,
       "short": 1,
       "trend": -1
     },
     "SOLUSDT": {
-      "close": 60.552,
-      "long": 7,
-      "short": 3,
-      "trend": -1
-    },
-    "XRPUSDT": {
-      "close": 0.8084,
+      "close": 60.653,
       "long": 8,
       "short": 2,
       "trend": -1
     },
-    "DOGEUSDT": {
-      "close": 0.04896,
-      "long": 4,
+    "XRPUSDT": {
+      "close": 0.8037,
+      "long": 5,
       "short": 5,
       "trend": -1
     },
+    "DOGEUSDT": {
+      "close": 0.0486,
+      "long": 3,
+      "short": 6,
+      "trend": -1
+    },
     "NEARUSDT": {
-      "close": 2.2295,
-      "long": 2,
-      "short": 7,
+      "close": 2.1954,
+      "long": 1,
+      "short": 8,
       "trend": -1
     },
     "HYPEUSDT": {
-      "close": 69.107,
-      "long": 6,
-      "short": 4,
+      "close": 69.609,
+      "long": 9,
+      "short": 1,
       "trend": -1
     },
     "ZECUSDT": {
-      "close": 809.09,
+      "close": 809.91,
       "long": 8,
       "short": 2,
       "trend": -1
     }
   },
-  "updated": 1798385336866,
+  "updated": 1798387261752,
   "test_open": {
     "BTCUSDT": {
       "side": 1,
@@ -86,11 +86,35 @@
       "sl": 759.6238237617063,
       "tp": 957.4885287148816,
       "opened": 1798372800000
+    },
+    "SOLUSDT": {
+      "side": 1,
+      "entry": 60.653,
+      "sl": 58.629785944496845,
+      "tp": 66.72264216650947,
+      "opened": 1798387200000
+    },
+    "NEARUSDT": {
+      "side": -1,
+      "entry": 2.1954,
+      "sl": 2.3007246969819386,
+      "tp": 1.8794259090541832,
+      "opened": 1798387200000
+    },
+    "HYPEUSDT": {
+      "side": 1,
+      "entry": 69.609,
+      "sl": 67.21172622465973,
+      "tp": 76.80082132602078,
+      "opened": 1798387200000
     }
   },
   "test_results": [],
   "test_seen": {
     "ETHUSDT": 1798358400000,
-    "ZECUSDT": 1798358400000
+    "ZECUSDT": 1798358400000,
+    "SOLUSDT": 1798372800000,
+    "NEARUSDT": 1798372800000,
+    "HYPEUSDT": 1798372800000
   }
 }
