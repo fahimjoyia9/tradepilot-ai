@@ -58,6 +58,9 @@ def main():
         try:
             d = prepare(history(symbol, "4H", 300))
             last, before = d.iloc[-1], d.iloc[-2]
+            state.setdefault("market", {})[symbol] = {
+                "close": float(last.close), "long": int(last["long"]), "short": int(last["short"]),
+                "trend": 0 if last.trend != last.trend else int(last.trend)}
 
             trade = open_trades.get(symbol)
             if trade:
@@ -106,6 +109,7 @@ def main():
             errors += 1
             print(f"{symbol}: error: {exc}")
 
+    state["updated"] = int(time.time() * 1000)
     STATE_FILE.write_text(json.dumps(state, indent=2))
     print(f"Done. Open: {len(open_trades)}; closed so far: {len(results)}; errors: {errors}")
 

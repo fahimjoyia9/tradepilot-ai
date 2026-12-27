@@ -24,6 +24,7 @@ body{margin:0 auto;max-width:900px;padding:16px;background:#0b1020;color:#edf3ff
 h1{margin:0;font-size:24px}h2{font-size:16px;margin:22px 0 8px}
 p,small{color:#9aa9c2;line-height:1.5}
 button{border:0;border-radius:9px;padding:10px 14px;margin-right:6px;background:#24416f;color:#fff;font-weight:700}
+ .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.grid .box{margin:0}
 .box{background:#131b2e;border:1px solid #26334d;border-radius:12px;padding:12px;margin:8px 0}
 .row{display:flex;justify-content:space-between;gap:10px;margin:4px 0}
 .g{color:#5ee4b8}.r{color:#ff8fa0}.y{color:#f5c451}
@@ -35,6 +36,7 @@ button{border:0;border-radius:9px;padding:10px 14px;margin-right:6px;background:
 <p>Method: 4H candles, 9 of 10 indicators, daily trend filter, stop 2 ATR, target 3R. $300 capital, about $3 risk per trade, 10x isolated, up to 3 open trades.</p>
 <button id="refresh">Refresh</button><button id="notify">Enable alerts</button>
 <p id="status">Loading…</p>
+<h2>Markets (8 tested pairs)</h2><small id="scanTime"></small><div id="market" class="grid"></div>
 <h2>Results</h2><div id="summary" class="box">—</div>
 <h2>Open demo trades</h2><div id="open"></div>
 <h2>Closed trades (newest first)</h2><div id="closed" class="box">—</div>
@@ -65,6 +67,19 @@ function card(symbol, t, price) {
     <small>Signal: ${new Date(t.opened).toLocaleString()}. Do not enter late.</small></div>`;
 }
 
+const SYMBOLS = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'XRPUSDT', 'DOGEUSDT', 'NEARUSDT', 'HYPEUSDT', 'ZECUSDT'];
+
+function pair(symbol, m, price) {
+  let label = 'NO TRADE', cls = 'y';
+  if (m && m.long >= 9 && m.trend === 1) { label = 'LONG setup'; cls = 'g'; }
+  if (m && m.short >= 9 && m.trend === -1) { label = 'SHORT setup'; cls = 'r'; }
+  return `<div class="box"><b>${symbol}</b>
+    ${row('Price', price ? num(price) : '—')}
+    ${row('Long score', m ? m.long + '/10' : '—', 'g')}${row('Short score', m ? m.short + '/10' : '—', 'r')}
+    ${row('Daily trend', !m ? '—' : m.trend === 1 ? 'Up' : m.trend === -1 ? 'Down' : 'Flat')}
+    <b class="${cls}">${label}</b></div>`;
+}
+
 async function load() {
   try {
     const r = await fetch('signal_state.json?t=' + Date.now(), {cache: 'no-store'});
@@ -72,7 +87,9 @@ async function load() {
     const state = await r.json();
     const open = Object.entries(state.open || {});
     const results = state.results || [];
-    const live = open.length ? await prices() : {};
+    const live = await prices();
+    $('market').innerHTML = SYMBOLS.map(s => pair(s, (state.market || {})[s], live[s])).join('');
+    $('scanTime').textContent = state.updated ? 'Scores from last scan: ' + new Date(state.updated).toLocaleString() + '. A setup is not an entry; wait for the alert.' : 'Scores appear after the next scan.';
     const total = results.reduce((s, x) => s + x.r, 0);
     const wins = results.filter(x => x.r > 0).length;
     $('summary').innerHTML =
