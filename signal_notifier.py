@@ -65,7 +65,8 @@ def test_track(symbol, d, state):
     last, s = d.iloc[-1], side_of(d.iloc[-1])
     age = (time.time() * 1000 - last.close_time) / 60_000
     entry, risk = float(last.close), STOP_ATR * float(last.atr)
-    if s == 0 or s == side_of(d.iloc[-2]) or age > MAX_AGE_MIN or risk / entry > MAX_STOP:
+    seen = state.setdefault("test_seen", {})
+    if s == 0 or age > MAX_AGE_MIN or risk / entry > MAX_STOP or seen.get(symbol) == int(last.open_time):
         return
     sl, tp = entry - s * risk, entry + s * TARGET_R * risk
     size = CAPITAL * RISK_PCT / (risk / entry + 2 * COST_PER_SIDE)
@@ -73,6 +74,7 @@ def test_track(symbol, d, state):
          f"Entry {entry:.6g} | Stop {sl:.6g} | Target {tp:.6g} | "
          f"Position ${size:.0f}, margin ${size / LEVERAGE:.0f} at {LEVERAGE}x isolated")
     opens[symbol] = {"side": s, "entry": entry, "sl": sl, "tp": tp, "opened": int(last.close_time)}
+    seen[symbol] = int(last.open_time)
 
 
 def main():
