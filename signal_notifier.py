@@ -26,6 +26,7 @@ def push(title, body):
                       headers={"Authorization": f"key {REST_KEY}"},
                       json={"app_id": APP_ID, "included_segments": ["Total Users"],
                             "headings": {"en": title}, "contents": {"en": body},
+                            "web_push_topic": f"tp-{time.time_ns()}",  # unique, so alerts stack
                             "url": "https://fahimjoyia9.github.io/tradepilot-ai/"})
     r.raise_for_status()
     if not r.json().get("id"):
