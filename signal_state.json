@@ -27,55 +27,55 @@
   },
   "market": {
     "BTCUSDT": {
-      "close": 48488.7,
+      "close": 48268.4,
       "long": 4,
       "short": 6,
       "trend": -1
     },
     "ETHUSDT": {
-      "close": 1555.4,
+      "close": 1548.03,
+      "long": 3,
+      "short": 6,
+      "trend": -1
+    },
+    "SOLUSDT": {
+      "close": 59.513,
       "long": 4,
       "short": 5,
       "trend": -1
     },
-    "SOLUSDT": {
-      "close": 59.629,
-      "long": 5,
-      "short": 4,
-      "trend": -1
-    },
     "XRPUSDT": {
-      "close": 0.7594,
+      "close": 0.7548,
       "long": 0,
       "short": 10,
       "trend": -1
     },
     "DOGEUSDT": {
-      "close": 0.0469,
-      "long": 1,
-      "short": 9,
+      "close": 0.0463,
+      "long": 0,
+      "short": 10,
       "trend": -1
     },
     "NEARUSDT": {
-      "close": 2.2147,
+      "close": 2.2304,
       "long": 6,
       "short": 3,
       "trend": -1
     },
     "HYPEUSDT": {
-      "close": 68.186,
+      "close": 67.324,
       "long": 3,
-      "short": 6,
+      "short": 5,
       "trend": -1
     },
     "ZECUSDT": {
-      "close": 812.66,
-      "long": 9,
-      "short": 1,
+      "close": 813.18,
+      "long": 8,
+      "short": 2,
       "trend": -1
     }
   },
-  "updated": 1798544329852,
+  "updated": 1798547157004,
   "test_open": {
     "ZECUSDT": {
       "side": 1,
