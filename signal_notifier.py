@@ -33,6 +33,22 @@ def push(title, body):
     print("Sent:", title)
 
 
+def book_imbalance(symbol):
+    """Order book pressure from -1 (sellers) to +1 (buyers). Recorded only, never filters signals."""
+    try:
+        r = requests.get("https://api.bitget.com/api/v2/mix/market/merge-depth",
+                         params={"symbol": symbol, "productType": "usdt-futures", "limit": "50"},
+                         timeout=10)
+        r.raise_for_status()
+        d = r.json()["data"]
+        bid = sum(float(q) for _, q in d["bids"])
+        ask = sum(float(q) for _, q in d["asks"])
+        return round((bid - ask) / (bid + ask), 3)
+    except Exception as exc:
+        print(f"{symbol}: order book error: {exc}")
+        return None
+
+
 def check_exit(trade, d):
     """Returns the result in R if the stop or target was touched, else None."""
     s = trade["side"]
@@ -42,39 +58,6 @@ def check_exit(trade, d):
         if (c.high >= trade["tp"]) if s == 1 else (c.low <= trade["tp"]):
             return float(TARGET_R)
     return None
-
-
-def test_track(symbol, d, state):
-    """Looser demo-only rules (8/10, no daily filter), recorded separately. Not backtested."""
-    opens = state.setdefault("test_open", {})
-    results = state.setdefault("test_results", [])
-    trade = opens.get(symbol)
-    if trade:
-        gross = check_exit(trade, d)
-        if gross is None:
-            return
-        cost = 2 * COST_PER_SIDE * trade["entry"] / abs(trade["entry"] - trade["sl"])
-        results.append({"symbol": symbol, "r": round(gross - cost, 3)})
-        del opens[symbol]
-        push(f"TEST closed: {symbol} {'WIN' if gross > 0 else 'LOSS'}",
-             f"{gross - cost:+.2f}R. TEST total {sum(x['r'] for x in results):+.2f}R in {len(results)} trades.")
-
-    def side_of(row):
-        return 1 if row["long"] >= 8 else -1 if row["short"] >= 8 else 0
-
-    last, s = d.iloc[-1], side_of(d.iloc[-1])
-    age = (time.time() * 1000 - last.close_time) / 60_000
-    entry, risk = float(last.close), STOP_ATR * float(last.atr)
-    seen = state.setdefault("test_seen", {})
-    if s == 0 or age > MAX_AGE_MIN or risk / entry > MAX_STOP or seen.get(symbol) == int(last.open_time):
-        return
-    sl, tp = entry - s * risk, entry + s * TARGET_R * risk
-    size = CAPITAL * RISK_PCT / (risk / entry + 2 * COST_PER_SIDE)
-    push(f"TEST {'LONG' if s == 1 else 'SHORT'} {symbol}",
-         f"Entry {entry:.6g} | Stop {sl:.6g} | Target {tp:.6g} | "
-         f"Position ${size:.0f}, margin ${size / LEVERAGE:.0f} at {LEVERAGE}x isolated")
-    opens[symbol] = {"side": s, "entry": entry, "sl": sl, "tp": tp, "opened": int(last.close_time)}
-    seen[symbol] = int(last.open_time)
 
 
 def main():
@@ -95,8 +78,6 @@ def main():
                 "close": float(last.close), "long": int(last["long"]), "short": int(last["short"]),
                 "trend": 0 if last.trend != last.trend else int(last.trend)}
 
-            test_track(symbol, d, state)
-
             trade = open_trades.get(symbol)
             if trade:
                 gross = check_exit(trade, d)
@@ -104,7 +85,8 @@ def main():
                     print(f"{symbol}: trade still open")
                     continue
                 cost = 2 * COST_PER_SIDE * trade["entry"] / abs(trade["entry"] - trade["sl"])
-                results.append({"symbol": symbol, "r": round(gross - cost, 3)})
+                results.append({"symbol": symbol, "side": trade["side"], "imb": trade.get("imb"),
+                                "r": round(gross - cost, 3)})
                 del open_trades[symbol]
                 total = sum(x["r"] for x in results)
                 push(f"DEMO closed: {symbol} {'WIN' if gross > 0 else 'LOSS'}",
@@ -138,7 +120,8 @@ def main():
                  f"Entry {entry:.6g} | Stop {sl:.6g} | Target {tp:.6g} | "
                  f"Position ${size:.0f}, margin ${size / LEVERAGE:.0f} at {LEVERAGE}x isolated")
             open_trades[symbol] = {"side": s, "entry": entry, "sl": sl, "tp": tp,
-                                   "opened": int(last.close_time)}
+                                   "opened": int(last.close_time),
+                                   "imb": book_imbalance(symbol)}
             seen[symbol] = int(last.open_time)
         except Exception as exc:
             errors += 1
