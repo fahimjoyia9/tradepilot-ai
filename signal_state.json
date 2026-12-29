@@ -11,63 +11,71 @@
       "sl": 0.04875217320040017,
       "tp": 0.041423480398799506,
       "opened": 1798459200000
+    },
+    "XRPUSDT": {
+      "side": -1,
+      "entry": 0.7714,
+      "sl": 0.7975088340740993,
+      "tp": 0.6930734977777018,
+      "opened": 1798502400000
     }
   },
   "results": [],
   "seen": {
-    "DOGEUSDT": 1798444800000
+    "DOGEUSDT": 1798444800000,
+    "XRPUSDT": 1798488000000
   },
   "market": {
     "BTCUSDT": {
-      "close": 48567.6,
-      "long": 5,
-      "short": 5,
+      "close": 48932.5,
+      "long": 6,
+      "short": 4,
       "trend": -1
     },
     "ETHUSDT": {
-      "close": 1549.2,
-      "long": 4,
-      "short": 6,
+      "close": 1569.59,
+      "long": 6,
+      "short": 4,
       "trend": -1
     },
     "SOLUSDT": {
-      "close": 59.202,
-      "long": 4,
-      "short": 5,
+      "close": 59.933,
+      "long": 5,
+      "short": 4,
       "trend": -1
     },
     "XRPUSDT": {
-      "close": 0.7623,
-      "long": 2,
-      "short": 8,
+      "close": 0.7714,
+      "long": 1,
+      "short": 9,
       "trend": -1
     },
     "DOGEUSDT": {
-      "close": 0.04692,
-      "long": 0,
-      "short": 10,
+      "close": 0.04739,
+      "long": 1,
+      "short": 9,
       "trend": -1
     },
     "NEARUSDT": {
-      "close": 2.1257,
+      "close": 2.1694,
       "long": 2,
       "short": 7,
       "trend": -1
     },
     "HYPEUSDT": {
-      "close": 68.293,
-      "long": 5,
-      "short": 5,
+      "close": 69.019,
+      "long": 6,
+      "short": 4,
       "trend": -1
     },
     "ZECUSDT": {
-      "close": 796.81,
-      "long": 7,
-      "short": 3,
+      "close": 816.61,
+      "long": 9,
+      "short": 1,
       "trend": -1
     }
   },
-  "updated": 1798499778645,
+  "updated": 1798502449670,
   "test_open": {
     "ZECUSDT": {
       "side": 1,
