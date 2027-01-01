@@ -83,7 +83,7 @@
       "trend": -1
     }
   },
-  "updated": 1798814532999,
+  "updated": 1798815914710,
   "test_open": {
     "ZECUSDT": {
       "side": 1,
@@ -144,5 +144,6 @@
     "HYPEUSDT": 1798372800000,
     "XRPUSDT": 1798430400000,
     "DOGEUSDT": 1798430400000
-  }
+  },
+  "warned": {}
 }
