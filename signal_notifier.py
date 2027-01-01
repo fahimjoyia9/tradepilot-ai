@@ -69,6 +69,7 @@ def main():
     open_trades = state.setdefault("open", {})
     results = state.setdefault("results", [])
     seen = state.setdefault("seen", {})
+    warned = state.setdefault("warned", {})
     errors = 0
 
     for symbol in SYMBOLS:
@@ -80,11 +81,8 @@ def main():
                 "trend": 0 if last.trend != last.trend else int(last.trend)}
 
             trade = open_trades.get(symbol)
-            if trade:
-                gross = check_exit(trade, d)
-                if gross is None:
-                    print(f"{symbol}: trade still open")
-                    continue
+            gross = check_exit(trade, d) if trade else None
+            if gross is not None:
                 cost = 2 * COST_PER_SIDE * trade["entry"] / abs(trade["entry"] - trade["sl"])
                 results.append({"symbol": symbol, "side": trade["side"], "imb": trade.get("imb"),
                                 "r": round(gross - cost, 3)})
@@ -102,14 +100,29 @@ def main():
 
             s = side_of(last)
             age = (time.time() * 1000 - last.close_time) / 60_000
+
+            # 9+ score AGAINST the daily trend: information only, never tracked as a trade
+            def against(row):
+                if row["long"] >= SCORE and row.trend == -1:
+                    return "LONG", int(row["long"]), "DOWN"
+                if row["short"] >= SCORE and row.trend == 1:
+                    return "SHORT", int(row["short"]), "UP"
+                return None
+
+            warn, prev = against(last), against(before)
+            if (warn and (not prev or prev[0] != warn[0]) and age <= MAX_AGE_MIN
+                    and warned.get(symbol) != int(last.open_time)):
+                d_ = 1 if warn[0] == "LONG" else -1
+                price, gap = float(last.close), STOP_ATR * float(last.atr)
+                push(f"WARNING {symbol}: {warn[0]} score {warn[1]}/10",
+                     f"{symbol} daily trend is {warn[2]}, against this {warn[0]}. UNTESTED. "
+                     f"Entry {price:.6g} | Stop {price - d_ * gap:.6g} | "
+                     f"Target {price + d_ * TARGET_R * gap:.6g}")
+                warned[symbol] = int(last.open_time)
             if (s == 0 or s == side_of(before) or age > MAX_AGE_MIN
                     or seen.get(symbol) == int(last.open_time)):
-                print(f"{symbol}: NO TRADE")
+                print(f"{symbol}: {'trade still open, no new setup' if symbol in open_trades else 'NO TRADE'}")
                 continue
-            if len(open_trades) >= MAX_OPEN:
-                print(f"{symbol}: signal skipped, {MAX_OPEN} trades already open")
-                continue
-
             entry = float(last.close)
             risk = STOP_ATR * float(last.atr)
             if risk / entry > MAX_STOP:
@@ -117,12 +130,15 @@ def main():
                 continue
             sl, tp = entry - s * risk, entry + s * TARGET_R * risk
             size = CAPITAL * RISK_PCT / (risk / entry + 2 * COST_PER_SIDE)
-            push(f"DEMO {'LONG' if s == 1 else 'SHORT'} {symbol}",
+            # a new setup always alerts; it is only tracked if there is room for it
+            extra = symbol in open_trades or len(open_trades) >= MAX_OPEN
+            push(f"DEMO {'LONG' if s == 1 else 'SHORT'} {symbol}{' (EXTRA, not tracked)' if extra else ''}",
                  f"Entry {entry:.6g} | Stop {sl:.6g} | Target {tp:.6g} | "
                  f"Position ${size:.0f}, margin ${size / LEVERAGE:.0f} at {LEVERAGE}x isolated")
-            open_trades[symbol] = {"side": s, "entry": entry, "sl": sl, "tp": tp,
-                                   "opened": int(last.close_time),
-                                   "imb": book_imbalance(symbol)}
+            if not extra:
+                open_trades[symbol] = {"side": s, "entry": entry, "sl": sl, "tp": tp,
+                                       "opened": int(last.close_time),
+                                       "imb": book_imbalance(symbol)}
             seen[symbol] = int(last.open_time)
         except Exception as exc:
             errors += 1
